@@ -1,26 +1,26 @@
-# Data Warehouse Espacial (dw_spacex) - PostgreSQL + API ETL
+# SpaceX Data Warehouse (dw_spacex) - PostgreSQL + Automated ETL API
 
-Almacen de datos analitico (OLAP) implementado en PostgreSQL 16 bajo un esquema en estrella (Star Schema), alimentado automaticamente con datos historicos reales desde la API oficial de SpaceX ([https://api.spacexdata.com](https://api.spacexdata.com)) mediante Python + Flask + Gunicorn.
+An analytical Data Warehouse (OLAP) built on PostgreSQL 16 using a Star Schema, automatically populated with real historical launch data from the official SpaceX API (https://api.spacexdata.com) via a Python + Flask + Gunicorn ETL service.
 
-## Arquitectura del Esquema en Estrella
-- fact_lanzamientos: Tabla de hechos con metricas de vuelo (masa_total_carga_kg, costo_estimado_usd, cantidad_tripulantes, fue_exitoso).
-- dim_tiempo: Jerarquia temporal (fecha, anio, decada, trimestre, mes, nombre_mes).
-- dim_cohete: Vehiculos de lanzamiento, reutilizacion y costo por lanzamiento.
-- dim_plataforma: Sitios de lanzamiento y coordenadas geograficas.
-- dim_orbita: Clasificacion de orbitas destino y rango de altitud.
-- vw_hechos_completos: Vista analitica desnormalizada para consultas BI rapidas.
+## Star Schema Architecture
+- fact_lanzamientos: Central fact table storing flight metrics (payload mass in kg, estimated launch cost in USD, crew count, and mission success status).
+- dim_tiempo: Time dimension hierarchy (date, year, decade, quarter, month, month name).
+- dim_cohete: Launch vehicle dimension (rocket name, manufacturer, country, reusability flag, launch cost, height, liftoff mass).
+- dim_plataforma: Launchpad dimension (site code, full name, locality, region, latitude, longitude).
+- dim_orbita: Target orbit dimension (orbit code, description, altitude category).
+- vw_hechos_completos: Pre-joined analytical view for fast Business Intelligence queries.
 
-## Ejecucion Local (Docker Compose)
+## Local Deployment (Docker Compose)
 
     docker compose up --build -d
 
-- Consola Web y API: http://localhost:5000
-- PostgreSQL (pgAdmin): localhost:5433 | Base: dw_spacex_db | Usuario: admin_dw | Contrasena: dw_password_2026
+- Web Console & REST API: http://localhost:5000
+- PostgreSQL Connection: localhost:5433 | Database: dw_spacex_db | User: admin_dw | Password: dw_password_2026
 
-## Endpoints Principales
-- GET / : Consola web interactiva para cubos OLAP y consultas SELECT.
-- GET /api/estado : Conteo de registros en hechos y dimensiones.
-- POST /api/etl/sincronizar : Extraccion, transformacion y carga (UPSERT) en vivo.
-- GET /api/olap/cubo-cohetes : Agregacion multidimensional ROLLUP por cohete y decada.
-- GET /api/olap/orbitas : Tasa de exito y costo USD/kg por orbita.
-- POST /api/olap/sql : Ejecutor de consultas analiticas SELECT.
+## REST API & OLAP Endpoints
+- GET / : Interactive web console to run OLAP cubes and custom SELECT queries.
+- GET /api/estado : Row counts across the fact table and all four dimensions.
+- POST /api/etl/sincronizar : Triggers a live idempotent ETL sync (UPSERT) from the SpaceX API.
+- GET /api/olap/cubo-cohetes : Multidimensional ROLLUP aggregation by rocket and decade.
+- GET /api/olap/orbitas : Success rate and cost efficiency (USD per kg) by target orbit.
+- POST /api/olap/sql : Executes read-only analytical SELECT queries against PostgreSQL.
