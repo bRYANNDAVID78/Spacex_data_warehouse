@@ -32,6 +32,11 @@ CATALOGO_ORBITAS = {
 def get_db_connection():
     database_url = os.getenv("DATABASE_URL")
     if database_url:
+        if database_url.startswith("postgres://"):
+            database_url = database_url.replace("postgres://", "postgresql://", 1)
+        if "render.com" in database_url and "sslmode=" not in database_url:
+            sep = "&" if "?" in database_url else "?"
+            database_url = f"{database_url}{sep}sslmode=require"
         return psycopg2.connect(database_url)
     return psycopg2.connect(
         host=os.getenv("DB_HOST", "localhost"),
@@ -42,14 +47,14 @@ def get_db_connection():
     )
 
 
-def esperar_postgres(reintentos=20, espera=2):
+def esperar_postgres(reintentos=30, espera=2):
     for intento in range(1, reintentos + 1):
         try:
             conn = get_db_connection()
             conn.close()
             return
         except Exception as exc:
-            print(f"[DB] Esperando PostgreSQL ({intento}/{reintentos}): {exc}")
+            print(f"[DB] Esperando PostgreSQL ({intento}/{reintentos}): {exc}", flush=True)
             time.sleep(espera)
     raise RuntimeError("No se pudo conectar a PostgreSQL.")
 
@@ -63,10 +68,10 @@ def inicializar_esquema(conn):
 
 
 def ejecutar_etl():
-    rockets = requests.get(f"{BASE_API}/v4/rockets", timeout=30).json()
-    launchpads = requests.get(f"{BASE_API}/v4/launchpads", timeout=30).json()
-    payloads = requests.get(f"{BASE_API}/v4/payloads", timeout=30).json()
-    launches = requests.get(f"{BASE_API}/v5/launches", timeout=30).json()
+    rockets = requests.get(f"{BASE_API}/v4/rockets", timeout=45).json()
+    launchpads = requests.get(f"{BASE_API}/v4/launchpads", timeout=45).json()
+    payloads = requests.get(f"{BASE_API}/v4/payloads", timeout=45).json()
+    launches = requests.get(f"{BASE_API}/v5/launches", timeout=45).json()
 
     valid_rockets = {r["id"] for r in rockets}
     valid_pads = {lp["id"] for lp in launchpads}
@@ -207,19 +212,22 @@ def ejecutar_etl():
 
 
 def arranque_autonomo():
-    esperar_postgres()
-    conn = get_db_connection()
     try:
-        inicializar_esquema(conn)
-        with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) FROM dw_spacex.fact_lanzamientos;")
-            total = cur.fetchone()[0]
-    finally:
-        conn.close()
+        esperar_postgres()
+        conn = get_db_connection()
+        try:
+            inicializar_esquema(conn)
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) FROM dw_spacex.fact_lanzamientos;")
+                total = cur.fetchone()[0]
+        finally:
+            conn.close()
 
-    if total == 0:
-        print("[ETL] Inicializando Data Warehouse con datos reales de SpaceX...")
-        res = ejecutar_etl()
-        print("[ETL] Carga completada:", res)
-    else:
-        print(f"[ETL] Data Warehouse activo con {total} lanzamientos reales.")
+        if total == 0:
+            print("[ETL] Inicializando Data Warehouse con datos reales de SpaceX...", flush=True)
+            res = ejecutar_etl()
+            print("[ETL] Carga completada:", res, flush=True)
+        else:
+            print(f"[ETL] Data Warehouse activo con {total} lanzamientos reales.", flush=True)
+    except Exception as exc:
+        print(f"[ETL] Advertencia al iniciar (se podra sincronizar via /api/etl/sincronizar): {exc}", flush=True)
