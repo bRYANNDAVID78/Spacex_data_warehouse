@@ -5,6 +5,10 @@ import psycopg2
 import requests
 
 BASE_API = "https://api.spacexdata.com"
+HEADERS = {
+    "User-Agent": "SpaceX-DataWarehouse-IPN-ESCOM/1.0",
+    "Accept": "application/json"
+}
 
 MESES_ES = {
     1: "Enero", 2: "Febrero", 3: "Marzo", 4: "Abril",
@@ -27,6 +31,24 @@ CATALOGO_ORBITAS = {
     "SO": ("Orbita Suborbital", "Suborbital"),
     "DESCONOCIDA": ("No especificada en telemetria", "Sin clasificar")
 }
+
+
+def obtener_json_seguro(ruta, reintentos=3):
+    url = f"{BASE_API}{ruta}"
+    ultimo_error = None
+    for intento in range(1, reintentos + 1):
+        try:
+            resp = requests.get(url, headers=HEADERS, timeout=45)
+            resp.raise_for_status()
+            texto = (resp.text or "").strip()
+            if not texto:
+                raise ValueError(f"Respuesta vacia desde {ruta}")
+            return resp.json()
+        except Exception as exc:
+            ultimo_error = exc
+            if intento < reintentos:
+                time.sleep(2 * intento)
+    raise RuntimeError(f"Error al obtener JSON de {ruta}: {ultimo_error}")
 
 
 def get_db_connection():
@@ -68,10 +90,10 @@ def inicializar_esquema(conn):
 
 
 def ejecutar_etl():
-    rockets = requests.get(f"{BASE_API}/v4/rockets", timeout=45).json()
-    launchpads = requests.get(f"{BASE_API}/v4/launchpads", timeout=45).json()
-    payloads = requests.get(f"{BASE_API}/v4/payloads", timeout=45).json()
-    launches = requests.get(f"{BASE_API}/v5/launches", timeout=45).json()
+    rockets = obtener_json_seguro("/v4/rockets")
+    launchpads = obtener_json_seguro("/v4/launchpads")
+    payloads = obtener_json_seguro("/v4/payloads")
+    launches = obtener_json_seguro("/v5/launches")
 
     valid_rockets = {r["id"] for r in rockets}
     valid_pads = {lp["id"] for lp in launchpads}
@@ -202,7 +224,6 @@ def ejecutar_etl():
         conn.commit()
         return {
             "status": "ok",
-            "fuente_datos": "https://api.spacexdata.com (Datos Historicos Reales)",
             "cohetes": len(rockets),
             "plataformas": len(launchpads),
             "lanzamientos_reales_cargados": insertados
@@ -224,10 +245,10 @@ def arranque_autonomo():
             conn.close()
 
         if total == 0:
-            print("[ETL] Inicializando Data Warehouse con datos reales de SpaceX...", flush=True)
+            print("[ETL] Inicializando Data Warehouse...", flush=True)
             res = ejecutar_etl()
             print("[ETL] Carga completada:", res, flush=True)
         else:
-            print(f"[ETL] Data Warehouse activo con {total} lanzamientos reales.", flush=True)
+            print(f"[ETL] Data Warehouse activo con {total} misiones.", flush=True)
     except Exception as exc:
-        print(f"[ETL] Advertencia al iniciar (se podra sincronizar via /api/etl/sincronizar): {exc}", flush=True)
+        print(f"[ETL] Aviso al iniciar: {exc}", flush=True)
