@@ -1,5 +1,10 @@
 # SpaceX Data Warehouse (dw_spacex) - PostgreSQL + Automated ETL API
 
+## Live Web App
+
+- Public URL: https://dw-spacex-api.onrender.com
+
+
 An analytical Data Warehouse (OLAP) built on PostgreSQL 16 using a Star Schema, automatically populated with real historical launch data from the official SpaceX API (https://api.spacexdata.com) via a Python + Flask + Gunicorn ETL service.
 
 ## Star Schema Architecture
