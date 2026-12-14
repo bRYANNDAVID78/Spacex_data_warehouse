@@ -1,0 +1,38 @@
+services:
+  postgres_dw:
+    image: postgres:16-alpine
+    container_name: postgres_dw_spacex
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dw_spacex_db
+      POSTGRES_USER: admin_dw
+      POSTGRES_PASSWORD: dw_password_2026
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata_spacex:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin_dw -d dw_spacex_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  api_dw:
+    build: .
+    container_name: api_dw_spacex
+    restart: unless-stopped
+    depends_on:
+      postgres_dw:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres_dw
+      DB_PORT: 5432
+      DB_NAME: dw_spacex_db
+      DB_USER: admin_dw
+      DB_PASSWORD: dw_password_2026
+      PORT: 5000
+    ports:
+      - "5000:5000"
+
+volumes:
+  pgdata_spacex:
